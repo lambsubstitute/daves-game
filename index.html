@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Game</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid;
+    place-items: center;
+    background: #14141f;
+    color: #f4f4f8;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    text-align: center;
+  }
+  .screen { display: none; flex-direction: column; align-items: center; gap: 2rem; padding: 1.5rem; }
+  .screen.active { display: flex; }
+  h1 { font-size: clamp(2.5rem, 8vw, 5rem); margin: 0; letter-spacing: 0.02em; }
+  p { font-size: clamp(1.4rem, 4vw, 2.2rem); margin: 0; }
+  button {
+    font: inherit;
+    font-size: 1.6rem;
+    font-weight: 700;
+    padding: 0.8rem 2.6rem;
+    border: none;
+    border-radius: 999px;
+    background: #ffcc33;
+    color: #14141f;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  button:hover { transform: scale(1.05); }
+  button:active { transform: scale(0.97); }
+  #count {
+    font-size: clamp(8rem, 30vw, 16rem);
+    font-weight: 800;
+    line-height: 1;
+    animation: pop 1s ease-out infinite;
+  }
+  @keyframes pop {
+    0% { transform: scale(1.4); opacity: 0; }
+    20% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(0.9); opacity: 0.6; }
+  }
+  #over h1 { color: #ff5566; }
+</style>
+</head>
+<body>
+  <section id="start" class="screen active">
+    <h1>The Game</h1>
+    <button id="play">Play</button>
+  </section>
+
+  <section id="countdown" class="screen" aria-live="assertive">
+    <div id="count">3</div>
+  </section>
+
+  <section id="over" class="screen">
+    <h1>Game Over</h1>
+    <p>You have lost the game.</p>
+    <button id="again">Play again</button>
+  </section>
+
+<script>
+  const screens = {
+    start: document.getElementById('start'),
+    countdown: document.getElementById('countdown'),
+    over: document.getElementById('over'),
+  };
+  const countEl = document.getElementById('count');
+
+  function show(name) {
+    for (const [key, el] of Object.entries(screens)) {
+      el.classList.toggle('active', key === name);
+    }
+  }
+
+  function startCountdown() {
+    let n = 3;
+    countEl.textContent = n;
+    // restart the pop animation in sync with each number
+    countEl.style.animation = 'none';
+    void countEl.offsetWidth;
+    countEl.style.animation = '';
+    show('countdown');
+    const timer = setInterval(() => {
+      n -= 1;
+      if (n > 0) {
+        countEl.textContent = n;
+      } else {
+        clearInterval(timer);
+        show('over');
+      }
+    }, 1000);
+  }
+
+  document.getElementById('play').addEventListener('click', startCountdown);
+  document.getElementById('again').addEventListener('click', startCountdown);
+</script>
+</body>
+</html>
