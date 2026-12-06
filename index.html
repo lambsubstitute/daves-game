@@ -46,6 +46,15 @@
     100% { transform: scale(0.9); opacity: 0.6; }
   }
   #over h1 { color: #ff5566; }
+  .spinner {
+    width: 4rem;
+    height: 4rem;
+    border: 0.5rem solid #ffffff22;
+    border-top-color: #ffcc33;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
   /* The surprise player sits behind everything, invisible, from page load,
      so the video is already buffered when it is revealed. */
   #stage {
@@ -66,6 +75,11 @@
     <button id="play">Play</button>
   </section>
 
+  <section id="loading" class="screen" aria-live="polite">
+    <div class="spinner"></div>
+    <p>Real game loading&hellip;</p>
+  </section>
+
   <section id="countdown" class="screen" aria-live="assertive">
     <div id="count">3</div>
   </section>
@@ -81,6 +95,7 @@
 <script>
   const screens = {
     start: document.getElementById('start'),
+    loading: document.getElementById('loading'),
     countdown: document.getElementById('countdown'),
     over: document.getElementById('over'),
   };
@@ -97,10 +112,16 @@
   // --- Surprise video --------------------------------------------------
   // The YouTube player is built hidden as soon as the page opens. It plays
   // muted for a moment so the browser buffers the start, then pauses and
-  // rewinds. At the end of the second countdown it is revealed, unmuted
-  // and played from the start, so there is no loading wait.
+  // rewinds. Play again shows a loading screen until enough is buffered,
+  // then counts down, then reveals the video unmuted from the start.
   let player = null;
   let primed = false;
+
+  const MIN_BUFFER = 0.04;      // share of the video buffered before we go (about 8 s)
+  const BUFFER_GRACE_MS = 6000; // after priming, stop waiting for more buffer after this
+  const PRIME_GIVE_UP_MS = 10000; // player ready but never primed (muted autoplay blocked)
+  const LOAD_GIVE_UP_MS = 20000;  // no player at all: go on and use the plain embed
+  let primedAt = 0;
 
   window.onYouTubeIframeAPIReady = () => {
     player = new YT.Player('player', {
@@ -111,6 +132,7 @@
         onStateChange: (e) => {
           if (!primed && e.data === YT.PlayerState.PLAYING) {
             primed = true;
+            primedAt = Date.now();
             player.pauseVideo();
             player.seekTo(0, true);
           }
@@ -140,6 +162,29 @@
     }
   }
 
+  // Is the hidden video ready enough to start the countdown?
+  // `waitedMs` is how long the player has been on the loading screen.
+  function videoReady(waitedMs) {
+    if (!player || !player.getVideoLoadedFraction) return waitedMs >= LOAD_GIVE_UP_MS;
+    if (!primed) return waitedMs >= PRIME_GIVE_UP_MS;
+    return player.getVideoLoadedFraction() >= MIN_BUFFER ||
+      Math.min(waitedMs, Date.now() - primedAt) >= BUFFER_GRACE_MS ||
+      waitedMs >= LOAD_GIVE_UP_MS;
+  }
+
+  // Show "Real game loading" only if the video is not ready yet, then go.
+  function whenVideoReady(go) {
+    const started = Date.now();
+    if (videoReady(0)) return go();
+    show('loading');
+    const poll = setInterval(() => {
+      if (videoReady(Date.now() - started)) {
+        clearInterval(poll);
+        go();
+      }
+    }, 250);
+  }
+
   // --- Countdown -------------------------------------------------------
   function startCountdown(then) {
     let n = 3;
@@ -163,14 +208,9 @@
   document.getElementById('play').addEventListener('click', () => startCountdown(() => show('over')));
   document.getElementById('again').addEventListener('click', () => {
     // Unmuting inside the tap helps phones allow sound when it plays later.
-    // Pause first in case it is still priming, so nothing is heard early.
-    if (player && player.unMute) {
-      primed = true;
-      player.pauseVideo();
-      player.seekTo(0, true);
-      player.unMute();
-    }
-    startCountdown(revealVideo);
+    // Only once primed (paused), so nothing is heard early.
+    if (primed && player.unMute) player.unMute();
+    whenVideoReady(() => startCountdown(revealVideo));
   });
 </script>
 </body>
