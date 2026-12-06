@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Dave's Game</title>
 <style>
   * { box-sizing: border-box; }
@@ -45,15 +46,18 @@
     100% { transform: scale(0.9); opacity: 0.6; }
   }
   #over h1 { color: #ff5566; }
-  #video { padding: 0; }
-  #video iframe {
+  /* The surprise player sits behind everything, invisible, from page load,
+     so the video is already buffered when it is revealed. */
+  #stage {
     position: fixed;
     inset: 0;
-    width: 100vw;
-    height: 100vh;
-    border: 0;
+    z-index: -1;
+    opacity: 0;
+    pointer-events: none;
     background: #000;
   }
+  #stage.revealed { z-index: 10; opacity: 1; pointer-events: auto; }
+  #stage iframe, #stage > div { width: 100%; height: 100%; border: 0; }
 </style>
 </head>
 <body>
@@ -72,16 +76,16 @@
     <button id="again">Play again</button>
   </section>
 
-  <section id="video" class="screen"></section>
+  <div id="stage" aria-hidden="true"><div id="player"></div></div>
 
 <script>
   const screens = {
     start: document.getElementById('start'),
     countdown: document.getElementById('countdown'),
     over: document.getElementById('over'),
-    video: document.getElementById('video'),
   };
-  const VIDEO_URL = 'https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0&playsinline=1';
+  const VIDEO_ID = 'dQw4w9WgXcQ';
+  const stage = document.getElementById('stage');
   const countEl = document.getElementById('count');
 
   function show(name) {
@@ -90,19 +94,53 @@
     }
   }
 
-  // The iframe is only added when it is needed, so the video loads and
-  // starts then. The Play again click counts as the user's go-ahead for
-  // autoplay with sound.
-  function showVideo() {
-    const frame = document.createElement('iframe');
-    frame.src = VIDEO_URL;
-    frame.title = 'Surprise';
-    frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-    frame.allowFullscreen = true;
-    screens.video.replaceChildren(frame);
-    show('video');
+  // --- Surprise video --------------------------------------------------
+  // The YouTube player is built hidden as soon as the page opens. It plays
+  // muted for a moment so the browser buffers the start, then pauses and
+  // rewinds. At the end of the second countdown it is revealed, unmuted
+  // and played from the start, so there is no loading wait.
+  let player = null;
+  let primed = false;
+
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('player', {
+      videoId: VIDEO_ID,
+      playerVars: { autoplay: 0, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: location.origin },
+      events: {
+        onReady: () => { player.mute(); player.playVideo(); },
+        onStateChange: (e) => {
+          if (!primed && e.data === YT.PlayerState.PLAYING) {
+            primed = true;
+            player.pauseVideo();
+            player.seekTo(0, true);
+          }
+        },
+      },
+    });
+  };
+  const api = document.createElement('script');
+  api.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(api);
+
+  function revealVideo() {
+    show(null);
+    stage.classList.add('revealed');
+    stage.removeAttribute('aria-hidden');
+    if (player && player.playVideo) {
+      primed = true;
+      player.seekTo(0, true);
+      player.unMute();
+      player.setVolume(100);
+      player.playVideo();
+    } else {
+      // Player never loaded (slow or blocked network): fall back to a plain embed.
+      stage.innerHTML = '<iframe src="https://www.youtube.com/embed/' + VIDEO_ID +
+        '?autoplay=1&rel=0&playsinline=1" title="Surprise" ' +
+        'allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>';
+    }
   }
 
+  // --- Countdown -------------------------------------------------------
   function startCountdown(then) {
     let n = 3;
     countEl.textContent = n;
@@ -123,7 +161,17 @@
   }
 
   document.getElementById('play').addEventListener('click', () => startCountdown(() => show('over')));
-  document.getElementById('again').addEventListener('click', () => startCountdown(showVideo));
+  document.getElementById('again').addEventListener('click', () => {
+    // Unmuting inside the tap helps phones allow sound when it plays later.
+    // Pause first in case it is still priming, so nothing is heard early.
+    if (player && player.unMute) {
+      primed = true;
+      player.pauseVideo();
+      player.seekTo(0, true);
+      player.unMute();
+    }
+    startCountdown(revealVideo);
+  });
 </script>
 </body>
 </html>
