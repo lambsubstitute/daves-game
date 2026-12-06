@@ -45,6 +45,15 @@
     100% { transform: scale(0.9); opacity: 0.6; }
   }
   #over h1 { color: #ff5566; }
+  #video { padding: 0; }
+  #video iframe {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    border: 0;
+    background: #000;
+  }
 </style>
 </head>
 <body>
@@ -63,12 +72,16 @@
     <button id="again">Play again</button>
   </section>
 
+  <section id="video" class="screen"></section>
+
 <script>
   const screens = {
     start: document.getElementById('start'),
     countdown: document.getElementById('countdown'),
     over: document.getElementById('over'),
+    video: document.getElementById('video'),
   };
+  const VIDEO_URL = 'https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0&playsinline=1';
   const countEl = document.getElementById('count');
 
   function show(name) {
@@ -77,7 +90,20 @@
     }
   }
 
-  function startCountdown() {
+  // The iframe is only added when it is needed, so the video loads and
+  // starts then. The Play again click counts as the user's go-ahead for
+  // autoplay with sound.
+  function showVideo() {
+    const frame = document.createElement('iframe');
+    frame.src = VIDEO_URL;
+    frame.title = 'Surprise';
+    frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+    frame.allowFullscreen = true;
+    screens.video.replaceChildren(frame);
+    show('video');
+  }
+
+  function startCountdown(then) {
     let n = 3;
     countEl.textContent = n;
     // restart the pop animation in sync with each number
@@ -91,13 +117,13 @@
         countEl.textContent = n;
       } else {
         clearInterval(timer);
-        show('over');
+        then();
       }
     }, 1000);
   }
 
-  document.getElementById('play').addEventListener('click', startCountdown);
-  document.getElementById('again').addEventListener('click', startCountdown);
+  document.getElementById('play').addEventListener('click', () => startCountdown(() => show('over')));
+  document.getElementById('again').addEventListener('click', () => startCountdown(showVideo));
 </script>
 </body>
 </html>
