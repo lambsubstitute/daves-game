@@ -111,15 +111,16 @@
 
   // --- Surprise video --------------------------------------------------
   // The YouTube player is built hidden as soon as the page opens. It plays
-  // muted for a moment so the browser buffers the start, then pauses and
-  // rewinds. Play again shows a loading screen until enough is buffered,
-  // then counts down, then reveals the video unmuted from the start.
+  // muted, out of sight, so any pre-roll ad plays then. Once the real video
+  // has started (its own clock moves; an ad does not move it) it pauses and
+  // rewinds. Play again shows a loading screen until that has happened and
+  // enough is buffered, then counts down, then reveals the video unmuted.
   let player = null;
   let primed = false;
 
   const MIN_BUFFER = 0.04;      // share of the video buffered before we go (about 8 s)
   const BUFFER_GRACE_MS = 6000; // after priming, stop waiting for more buffer after this
-  const PRIME_GIVE_UP_MS = 10000; // player ready but never primed (muted autoplay blocked)
+  const PRIME_GIVE_UP_MS = 30000; // real video never started (long ad, or autoplay blocked)
   const LOAD_GIVE_UP_MS = 20000;  // no player at all: go on and use the plain embed
   let primedAt = 0;
 
@@ -128,18 +129,29 @@
       videoId: VIDEO_ID,
       playerVars: { autoplay: 0, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: location.origin },
       events: {
-        onReady: () => { player.mute(); player.playVideo(); },
-        onStateChange: (e) => {
-          if (!primed && e.data === YT.PlayerState.PLAYING) {
-            primed = true;
-            primedAt = Date.now();
-            player.pauseVideo();
-            player.seekTo(0, true);
-          }
+        onReady: () => {
+          player.mute();
+          player.playVideo();
+          const watch = setInterval(() => {
+            if (primed) return clearInterval(watch);
+            if (contentHasStarted()) {
+              clearInterval(watch);
+              primed = true;
+              primedAt = Date.now();
+              player.pauseVideo();
+              player.seekTo(0, true);
+            }
+          }, 250);
         },
       },
     });
   };
+  // During an ad the player says "playing" but the video's own time stays
+  // at 0, so only count it as started once that time has moved on.
+  function contentHasStarted() {
+    return player.getPlayerState() === YT.PlayerState.PLAYING && player.getCurrentTime() > 0.5;
+  }
+
   const api = document.createElement('script');
   api.src = 'https://www.youtube.com/iframe_api';
   document.head.appendChild(api);
